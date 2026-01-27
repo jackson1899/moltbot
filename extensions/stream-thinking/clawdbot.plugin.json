@@ -1,0 +1,32 @@
+{
+  "id": "stream-thinking",
+  "name": "Stream Thinking",
+  "version": "1.0.0",
+  "description": "Captures thinking blocks from agent responses and posts them to an external API for debugging, transparency, and observability.",
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "endpoint": {
+        "type": "string",
+        "description": "API endpoint to POST thinking blocks to (required)"
+      },
+      "tags": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "Additional tags to include with each thought"
+      },
+      "maxLength": {
+        "type": "number",
+        "default": 2000,
+        "description": "Max characters before truncating"
+      },
+      "allBlocks": {
+        "type": "boolean",
+        "default": false,
+        "description": "Post all thinking blocks, not just the last one"
+      }
+    },
+    "required": ["endpoint"],
+    "additionalProperties": false
+  }
+}
