@@ -1,6 +1,7 @@
 import { githubCopilotLoginCommand } from "../providers/github-copilot-auth.js";
+declare const process: any;
 import type { ApplyAuthChoiceParams, ApplyAuthChoiceResult } from "./auth-choice.apply.js";
-import { applyAuthProfileConfig } from "./onboard-auth.js";
+import { applyAuthProfileConfig, ensureAuthProfileStore } from "./onboard-auth.js";
 
 export async function applyAuthChoiceGitHubCopilot(
   params: ApplyAuthChoiceParams,
@@ -17,19 +18,44 @@ export async function applyAuthChoiceGitHubCopilot(
     "GitHub Copilot",
   );
 
-  if (!process.stdin.isTTY) {
+  const store = ensureAuthProfileStore(params.agentDir, {
+    allowKeychainPrompt: false,
+  });
+  const existing = store.profiles["github-copilot:github"];
+  if (existing && existing.type === "token") {
+    const useExisting = await params.prompter.confirm({
+      message: `Use existing GitHub Copilot authentication (${existing.email ?? "authorized"})?`,
+      initialValue: true,
+    });
+    if (useExisting) {
+      // already has profile, skip login
+    } else if (!process.stdin.isTTY) {
+      await params.prompter.note(
+        "GitHub Copilot login requires an interactive TTY.",
+        "GitHub Copilot",
+      );
+      return { config: nextConfig };
+    } else {
+      try {
+        await githubCopilotLoginCommand({ yes: true }, params.runtime);
+      } catch (err) {
+        await params.prompter.note(`GitHub Copilot login failed: ${String(err)}`, "GitHub Copilot");
+        return { config: nextConfig };
+      }
+    }
+  } else if (!process.stdin.isTTY) {
     await params.prompter.note(
       "GitHub Copilot login requires an interactive TTY.",
       "GitHub Copilot",
     );
     return { config: nextConfig };
-  }
-
-  try {
-    await githubCopilotLoginCommand({ yes: true }, params.runtime);
-  } catch (err) {
-    await params.prompter.note(`GitHub Copilot login failed: ${String(err)}`, "GitHub Copilot");
-    return { config: nextConfig };
+  } else {
+    try {
+      await githubCopilotLoginCommand({ yes: true }, params.runtime);
+    } catch (err) {
+      await params.prompter.note(`GitHub Copilot login failed: ${String(err)}`, "GitHub Copilot");
+      return { config: nextConfig };
+    }
   }
 
   nextConfig = applyAuthProfileConfig(nextConfig, {

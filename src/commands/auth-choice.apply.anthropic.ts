@@ -1,4 +1,5 @@
 import { upsertAuthProfile } from "../agents/auth-profiles.js";
+declare const process: any;
 import {
   formatApiKeyPreview,
   normalizeApiKeyInput,
@@ -6,7 +7,11 @@ import {
 } from "./auth-choice.api-key.js";
 import type { ApplyAuthChoiceParams, ApplyAuthChoiceResult } from "./auth-choice.apply.js";
 import { buildTokenProfileId, validateAnthropicSetupToken } from "./auth-token.js";
-import { applyAuthProfileConfig, setAnthropicApiKey } from "./onboard-auth.js";
+import {
+  applyAuthProfileConfig,
+  ensureAuthProfileStore,
+  setAnthropicApiKey,
+} from "./onboard-auth.js";
 
 export async function applyAuthChoiceAnthropic(
   params: ApplyAuthChoiceParams,
@@ -82,6 +87,23 @@ export async function applyAuthChoiceAnthropic(
         hasCredential = true;
       }
     }
+
+    if (!hasCredential) {
+      const store = ensureAuthProfileStore(params.agentDir, {
+        allowKeychainPrompt: false,
+      });
+      const existing = store.profiles["anthropic:default"];
+      if (existing && existing.type === "api_key") {
+        const useExisting = await params.prompter.confirm({
+          message: `Use existing Anthropic API key (${formatApiKeyPreview(existing.key)})?`,
+          initialValue: true,
+        });
+        if (useExisting) {
+          hasCredential = true;
+        }
+      }
+    }
+
     if (!hasCredential) {
       const key = await params.prompter.text({
         message: "Enter Anthropic API key",

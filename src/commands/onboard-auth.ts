@@ -1,3 +1,4 @@
+export { ensureAuthProfileStore } from "../agents/auth-profiles.js";
 export {
   SYNTHETIC_DEFAULT_MODEL_ID,
   SYNTHETIC_DEFAULT_MODEL_REF,

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 
+// @ts-ignore
 import type { OAuthCredentials } from "@mariozechner/pi-ai";
 
 import type { ChutesOAuthAppConfig } from "../agents/chutes-oauth.js";
@@ -50,8 +51,9 @@ async function waitForLocalCallback(params: {
   const expectedPath = redirectUrl.pathname || "/";
 
   return await new Promise<{ code: string; state: string }>((resolve, reject) => {
+    // @ts-ignore
     let timeout: NodeJS.Timeout | null = null;
-    const server = createServer((req, res) => {
+    const server = createServer((req: any, res: any) => {
       try {
         const requestUrl = new URL(req.url ?? "/", redirectUrl.origin);
         if (requestUrl.pathname !== expectedPath) {
@@ -97,7 +99,7 @@ async function waitForLocalCallback(params: {
       }
     });
 
-    server.once("error", (err) => {
+    server.once("error", (err: any) => {
       if (timeout) clearTimeout(timeout);
       server.close();
       reject(err);

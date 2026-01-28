@@ -12,6 +12,7 @@ import {
   applyMinimaxApiProviderConfig,
   applyMinimaxConfig,
   applyMinimaxProviderConfig,
+  ensureAuthProfileStore,
   setMinimaxApiKey,
 } from "./onboard-auth.js";
 
@@ -36,6 +37,22 @@ export async function applyAuthChoiceMiniMax(
     const modelId =
       params.authChoice === "minimax-api-lightning" ? "MiniMax-M2.1-lightning" : "MiniMax-M2.1";
     let hasCredential = false;
+
+    const store = ensureAuthProfileStore(params.agentDir, {
+      allowKeychainPrompt: false,
+    });
+    const existingProfileId = "minimax:default";
+    if (store.profiles[existingProfileId]) {
+      const existing = store.profiles[existingProfileId];
+      const useExisting = await params.prompter.confirm({
+        message: `Use existing MiniMax authentication (${"email" in existing && existing.email ? existing.email : existingProfileId})?`,
+        initialValue: true,
+      });
+      if (useExisting) {
+        hasCredential = true;
+      }
+    }
+
     const envKey = resolveEnvApiKey("minimax");
     if (envKey) {
       const useExisting = await params.prompter.confirm({

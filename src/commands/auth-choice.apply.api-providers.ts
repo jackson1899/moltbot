@@ -179,7 +179,30 @@ export async function applyAuthChoiceApiProviders(
     }
 
     const envKey = resolveEnvApiKey("vercel-ai-gateway");
-    if (envKey) {
+    const store = ensureAuthProfileStore(params.agentDir, {
+      allowKeychainPrompt: false,
+    });
+    const profileOrder = resolveAuthProfileOrder({
+      cfg: nextConfig,
+      store,
+      provider: "vercel-ai-gateway",
+    });
+    const existingProfileId = profileOrder.find((pid) => Boolean(store.profiles[pid]));
+    let profileId = "vercel-ai-gateway:default";
+
+    if (existingProfileId) {
+      const existing = store.profiles[existingProfileId];
+      const useExisting = await params.prompter.confirm({
+        message: `Use existing Vercel AI Gateway authentication (${"email" in existing && existing.email ? existing.email : existingProfileId})?`,
+        initialValue: true,
+      });
+      if (useExisting) {
+        profileId = existingProfileId;
+        hasCredential = true;
+      }
+    }
+
+    if (!hasCredential && envKey) {
       const useExisting = await params.prompter.confirm({
         message: `Use existing AI_GATEWAY_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
         initialValue: true,
@@ -197,7 +220,7 @@ export async function applyAuthChoiceApiProviders(
       await setVercelAiGatewayApiKey(normalizeApiKeyInput(String(key)), params.agentDir);
     }
     nextConfig = applyAuthProfileConfig(nextConfig, {
-      profileId: "vercel-ai-gateway:default",
+      profileId,
       provider: "vercel-ai-gateway",
       mode: "api_key",
     });
@@ -219,36 +242,65 @@ export async function applyAuthChoiceApiProviders(
   }
 
   if (authChoice === "moonshot-api-key") {
+    const store = ensureAuthProfileStore(params.agentDir, {
+      allowKeychainPrompt: false,
+    });
+    const profileOrder = resolveAuthProfileOrder({
+      cfg: nextConfig,
+      store,
+      provider: "moonshot",
+    });
+    const existingProfileId = profileOrder.find((pid) => Boolean(store.profiles[pid]));
+    let profileId = "moonshot:default";
     let hasCredential = false;
+
+    if (existingProfileId) {
+      const existing = store.profiles[existingProfileId];
+      const useExisting = await params.prompter.confirm({
+        message: `Use existing Moonshot authentication (${"email" in existing && existing.email ? existing.email : existingProfileId})?`,
+        initialValue: true,
+      });
+      if (useExisting) {
+        profileId = existingProfileId;
+        hasCredential = true;
+      }
+    }
 
     if (!hasCredential && params.opts?.token && params.opts?.tokenProvider === "moonshot") {
       await setMoonshotApiKey(normalizeApiKeyInput(params.opts.token), params.agentDir);
       hasCredential = true;
     }
 
-    const envKey = resolveEnvApiKey("moonshot");
-    if (envKey) {
-      const useExisting = await params.prompter.confirm({
-        message: `Use existing MOONSHOT_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
-        initialValue: true,
-      });
-      if (useExisting) {
-        await setMoonshotApiKey(envKey.apiKey, params.agentDir);
-        hasCredential = true;
+    if (!hasCredential) {
+      const envKey = resolveEnvApiKey("moonshot");
+      if (envKey) {
+        const useExisting = await params.prompter.confirm({
+          message: `Use existing MOONSHOT_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
+          initialValue: true,
+        });
+        if (useExisting) {
+          await setMoonshotApiKey(envKey.apiKey, params.agentDir);
+          hasCredential = true;
+        }
       }
     }
+
     if (!hasCredential) {
       const key = await params.prompter.text({
         message: "Enter Moonshot API key",
         validate: validateApiKeyInput,
       });
       await setMoonshotApiKey(normalizeApiKeyInput(String(key)), params.agentDir);
+      hasCredential = true;
     }
-    nextConfig = applyAuthProfileConfig(nextConfig, {
-      profileId: "moonshot:default",
-      provider: "moonshot",
-      mode: "api_key",
-    });
+
+    if (hasCredential) {
+      nextConfig = applyAuthProfileConfig(nextConfig, {
+        profileId,
+        provider: "moonshot",
+        mode: "api_key",
+      });
+    }
     {
       const applied = await applyDefaultModelChoice({
         config: nextConfig,
@@ -266,7 +318,30 @@ export async function applyAuthChoiceApiProviders(
   }
 
   if (authChoice === "kimi-code-api-key") {
+    const store = ensureAuthProfileStore(params.agentDir, {
+      allowKeychainPrompt: false,
+    });
+    const profileOrder = resolveAuthProfileOrder({
+      cfg: nextConfig,
+      store,
+      provider: "kimi-code",
+    });
+    const existingProfileId = profileOrder.find((pid) => Boolean(store.profiles[pid]));
+    let profileId = "kimi-code:default";
     let hasCredential = false;
+
+    if (existingProfileId) {
+      const existing = store.profiles[existingProfileId];
+      const useExisting = await params.prompter.confirm({
+        message: `Use existing Kimi Code authentication (${"email" in existing && existing.email ? existing.email : existingProfileId})?`,
+        initialValue: true,
+      });
+      if (useExisting) {
+        profileId = existingProfileId;
+        hasCredential = true;
+      }
+    }
+
     if (!hasCredential && params.opts?.token && params.opts?.tokenProvider === "kimi-code") {
       await setKimiCodeApiKey(normalizeApiKeyInput(params.opts.token), params.agentDir);
       hasCredential = true;
@@ -280,30 +355,36 @@ export async function applyAuthChoiceApiProviders(
         ].join("\n"),
         "Kimi Code",
       );
-    }
-    const envKey = resolveEnvApiKey("kimi-code");
-    if (envKey) {
-      const useExisting = await params.prompter.confirm({
-        message: `Use existing KIMICODE_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
-        initialValue: true,
-      });
-      if (useExisting) {
-        await setKimiCodeApiKey(envKey.apiKey, params.agentDir);
-        hasCredential = true;
+
+      const envKey = resolveEnvApiKey("kimi-code");
+      if (envKey) {
+        const useExisting = await params.prompter.confirm({
+          message: `Use existing KIMICODE_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
+          initialValue: true,
+        });
+        if (useExisting) {
+          await setKimiCodeApiKey(envKey.apiKey, params.agentDir);
+          hasCredential = true;
+        }
       }
     }
+
     if (!hasCredential) {
       const key = await params.prompter.text({
         message: "Enter Kimi Code API key",
         validate: validateApiKeyInput,
       });
       await setKimiCodeApiKey(normalizeApiKeyInput(String(key)), params.agentDir);
+      hasCredential = true;
     }
-    nextConfig = applyAuthProfileConfig(nextConfig, {
-      profileId: "kimi-code:default",
-      provider: "kimi-code",
-      mode: "api_key",
-    });
+
+    if (hasCredential) {
+      nextConfig = applyAuthProfileConfig(nextConfig, {
+        profileId,
+        provider: "kimi-code",
+        mode: "api_key",
+      });
+    }
     {
       const applied = await applyDefaultModelChoice({
         config: nextConfig,
@@ -322,36 +403,66 @@ export async function applyAuthChoiceApiProviders(
   }
 
   if (authChoice === "gemini-api-key") {
+    const store = ensureAuthProfileStore(params.agentDir, {
+      allowKeychainPrompt: false,
+    });
+    const profileOrder = resolveAuthProfileOrder({
+      cfg: nextConfig,
+      store,
+      provider: "google",
+    });
+    const existingProfileId = profileOrder.find((pid) => Boolean(store.profiles[pid]));
+    let profileId = "google:default";
     let hasCredential = false;
+
+    if (existingProfileId) {
+      const existing = store.profiles[existingProfileId];
+      const useExisting = await params.prompter.confirm({
+        message: `Use existing Gemini authentication (${"email" in existing && existing.email ? existing.email : existingProfileId})?`,
+        initialValue: true,
+      });
+      if (useExisting) {
+        profileId = existingProfileId;
+        hasCredential = true;
+      }
+    }
 
     if (!hasCredential && params.opts?.token && params.opts?.tokenProvider === "google") {
       await setGeminiApiKey(normalizeApiKeyInput(params.opts.token), params.agentDir);
       hasCredential = true;
     }
 
-    const envKey = resolveEnvApiKey("google");
-    if (envKey) {
-      const useExisting = await params.prompter.confirm({
-        message: `Use existing GEMINI_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
-        initialValue: true,
-      });
-      if (useExisting) {
-        await setGeminiApiKey(envKey.apiKey, params.agentDir);
-        hasCredential = true;
+    if (!hasCredential) {
+      const envKey = resolveEnvApiKey("google");
+      if (envKey) {
+        const useExisting = await params.prompter.confirm({
+          message: `Use existing GEMINI_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
+          initialValue: true,
+        });
+        if (useExisting) {
+          await setGeminiApiKey(envKey.apiKey, params.agentDir);
+          hasCredential = true;
+        }
       }
     }
+
     if (!hasCredential) {
       const key = await params.prompter.text({
         message: "Enter Gemini API key",
         validate: validateApiKeyInput,
       });
       await setGeminiApiKey(normalizeApiKeyInput(String(key)), params.agentDir);
+      hasCredential = true;
     }
-    nextConfig = applyAuthProfileConfig(nextConfig, {
-      profileId: "google:default",
-      provider: "google",
-      mode: "api_key",
-    });
+
+    if (hasCredential) {
+      nextConfig = applyAuthProfileConfig(nextConfig, {
+        profileId,
+        provider: "google",
+        mode: "api_key",
+      });
+    }
+
     if (params.setDefaultModel) {
       const applied = applyGoogleGeminiModelDefault(nextConfig);
       nextConfig = applied.next;
@@ -369,36 +480,65 @@ export async function applyAuthChoiceApiProviders(
   }
 
   if (authChoice === "zai-api-key") {
+    const store = ensureAuthProfileStore(params.agentDir, {
+      allowKeychainPrompt: false,
+    });
+    const profileOrder = resolveAuthProfileOrder({
+      cfg: nextConfig,
+      store,
+      provider: "zai",
+    });
+    const existingProfileId = profileOrder.find((pid) => Boolean(store.profiles[pid]));
+    let profileId = "zai:default";
     let hasCredential = false;
+
+    if (existingProfileId) {
+      const existing = store.profiles[existingProfileId];
+      const useExisting = await params.prompter.confirm({
+        message: `Use existing Z.AI authentication (${"email" in existing && existing.email ? existing.email : existingProfileId})?`,
+        initialValue: true,
+      });
+      if (useExisting) {
+        profileId = existingProfileId;
+        hasCredential = true;
+      }
+    }
 
     if (!hasCredential && params.opts?.token && params.opts?.tokenProvider === "zai") {
       await setZaiApiKey(normalizeApiKeyInput(params.opts.token), params.agentDir);
       hasCredential = true;
     }
 
-    const envKey = resolveEnvApiKey("zai");
-    if (envKey) {
-      const useExisting = await params.prompter.confirm({
-        message: `Use existing ZAI_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
-        initialValue: true,
-      });
-      if (useExisting) {
-        await setZaiApiKey(envKey.apiKey, params.agentDir);
-        hasCredential = true;
+    if (!hasCredential) {
+      const envKey = resolveEnvApiKey("zai");
+      if (envKey) {
+        const useExisting = await params.prompter.confirm({
+          message: `Use existing ZAI_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
+          initialValue: true,
+        });
+        if (useExisting) {
+          await setZaiApiKey(envKey.apiKey, params.agentDir);
+          hasCredential = true;
+        }
       }
     }
+
     if (!hasCredential) {
       const key = await params.prompter.text({
         message: "Enter Z.AI API key",
         validate: validateApiKeyInput,
       });
       await setZaiApiKey(normalizeApiKeyInput(String(key)), params.agentDir);
+      hasCredential = true;
     }
-    nextConfig = applyAuthProfileConfig(nextConfig, {
-      profileId: "zai:default",
-      provider: "zai",
-      mode: "api_key",
-    });
+
+    if (hasCredential) {
+      nextConfig = applyAuthProfileConfig(nextConfig, {
+        profileId,
+        provider: "zai",
+        mode: "api_key",
+      });
+    }
     {
       const applied = await applyDefaultModelChoice({
         config: nextConfig,
@@ -432,20 +572,51 @@ export async function applyAuthChoiceApiProviders(
   }
 
   if (authChoice === "synthetic-api-key") {
-    if (params.opts?.token && params.opts?.tokenProvider === "synthetic") {
+    const store = ensureAuthProfileStore(params.agentDir, {
+      allowKeychainPrompt: false,
+    });
+    const profileOrder = resolveAuthProfileOrder({
+      cfg: nextConfig,
+      store,
+      provider: "synthetic",
+    });
+    const existingProfileId = profileOrder.find((pid) => Boolean(store.profiles[pid]));
+    let profileId = "synthetic:default";
+    let hasCredential = false;
+
+    if (existingProfileId) {
+      const existing = store.profiles[existingProfileId];
+      const useExisting = await params.prompter.confirm({
+        message: `Use existing Synthetic authentication (${"email" in existing && existing.email ? existing.email : existingProfileId})?`,
+        initialValue: true,
+      });
+      if (useExisting) {
+        profileId = existingProfileId;
+        hasCredential = true;
+      }
+    }
+
+    if (!hasCredential && params.opts?.token && params.opts?.tokenProvider === "synthetic") {
       await setSyntheticApiKey(String(params.opts.token).trim(), params.agentDir);
-    } else {
+      hasCredential = true;
+    }
+
+    if (!hasCredential) {
       const key = await params.prompter.text({
         message: "Enter Synthetic API key",
         validate: (value) => (value?.trim() ? undefined : "Required"),
       });
       await setSyntheticApiKey(String(key).trim(), params.agentDir);
+      hasCredential = true;
     }
-    nextConfig = applyAuthProfileConfig(nextConfig, {
-      profileId: "synthetic:default",
-      provider: "synthetic",
-      mode: "api_key",
-    });
+
+    if (hasCredential) {
+      nextConfig = applyAuthProfileConfig(nextConfig, {
+        profileId,
+        provider: "synthetic",
+        mode: "api_key",
+      });
+    }
     {
       const applied = await applyDefaultModelChoice({
         config: nextConfig,
@@ -464,7 +635,29 @@ export async function applyAuthChoiceApiProviders(
   }
 
   if (authChoice === "venice-api-key") {
+    const store = ensureAuthProfileStore(params.agentDir, {
+      allowKeychainPrompt: false,
+    });
+    const profileOrder = resolveAuthProfileOrder({
+      cfg: nextConfig,
+      store,
+      provider: "venice",
+    });
+    const existingProfileId = profileOrder.find((pid) => Boolean(store.profiles[pid]));
+    let profileId = "venice:default";
     let hasCredential = false;
+
+    if (existingProfileId) {
+      const existing = store.profiles[existingProfileId];
+      const useExisting = await params.prompter.confirm({
+        message: `Use existing Venice AI authentication (${"email" in existing && existing.email ? existing.email : existingProfileId})?`,
+        initialValue: true,
+      });
+      if (useExisting) {
+        profileId = existingProfileId;
+        hasCredential = true;
+      }
+    }
 
     if (!hasCredential && params.opts?.token && params.opts?.tokenProvider === "venice") {
       await setVeniceApiKey(normalizeApiKeyInput(params.opts.token), params.agentDir);
@@ -480,31 +673,36 @@ export async function applyAuthChoiceApiProviders(
         ].join("\n"),
         "Venice AI",
       );
-    }
 
-    const envKey = resolveEnvApiKey("venice");
-    if (envKey) {
-      const useExisting = await params.prompter.confirm({
-        message: `Use existing VENICE_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
-        initialValue: true,
-      });
-      if (useExisting) {
-        await setVeniceApiKey(envKey.apiKey, params.agentDir);
-        hasCredential = true;
+      const envKey = resolveEnvApiKey("venice");
+      if (envKey) {
+        const useExisting = await params.prompter.confirm({
+          message: `Use existing VENICE_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
+          initialValue: true,
+        });
+        if (useExisting) {
+          await setVeniceApiKey(envKey.apiKey, params.agentDir);
+          hasCredential = true;
+        }
       }
     }
+
     if (!hasCredential) {
       const key = await params.prompter.text({
         message: "Enter Venice AI API key",
         validate: validateApiKeyInput,
       });
       await setVeniceApiKey(normalizeApiKeyInput(String(key)), params.agentDir);
+      hasCredential = true;
     }
-    nextConfig = applyAuthProfileConfig(nextConfig, {
-      profileId: "venice:default",
-      provider: "venice",
-      mode: "api_key",
-    });
+
+    if (hasCredential) {
+      nextConfig = applyAuthProfileConfig(nextConfig, {
+        profileId,
+        provider: "venice",
+        mode: "api_key",
+      });
+    }
     {
       const applied = await applyDefaultModelChoice({
         config: nextConfig,
@@ -523,7 +721,30 @@ export async function applyAuthChoiceApiProviders(
   }
 
   if (authChoice === "opencode-zen") {
+    const store = ensureAuthProfileStore(params.agentDir, {
+      allowKeychainPrompt: false,
+    });
+    const profileOrder = resolveAuthProfileOrder({
+      cfg: nextConfig,
+      store,
+      provider: "opencode",
+    });
+    const existingProfileId = profileOrder.find((pid) => Boolean(store.profiles[pid]));
+    let profileId = "opencode:default";
     let hasCredential = false;
+
+    if (existingProfileId) {
+      const existing = store.profiles[existingProfileId];
+      const useExisting = await params.prompter.confirm({
+        message: `Use existing OpenCode Zen authentication (${"email" in existing && existing.email ? existing.email : existingProfileId})?`,
+        initialValue: true,
+      });
+      if (useExisting) {
+        profileId = existingProfileId;
+        hasCredential = true;
+      }
+    }
+
     if (!hasCredential && params.opts?.token && params.opts?.tokenProvider === "opencode") {
       await setOpencodeZenApiKey(normalizeApiKeyInput(params.opts.token), params.agentDir);
       hasCredential = true;
@@ -538,30 +759,36 @@ export async function applyAuthChoiceApiProviders(
         ].join("\n"),
         "OpenCode Zen",
       );
-    }
-    const envKey = resolveEnvApiKey("opencode");
-    if (envKey) {
-      const useExisting = await params.prompter.confirm({
-        message: `Use existing OPENCODE_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
-        initialValue: true,
-      });
-      if (useExisting) {
-        await setOpencodeZenApiKey(envKey.apiKey, params.agentDir);
-        hasCredential = true;
+
+      const envKey = resolveEnvApiKey("opencode");
+      if (envKey) {
+        const useExisting = await params.prompter.confirm({
+          message: `Use existing OPENCODE_API_KEY (${envKey.source}, ${formatApiKeyPreview(envKey.apiKey)})?`,
+          initialValue: true,
+        });
+        if (useExisting) {
+          await setOpencodeZenApiKey(envKey.apiKey, params.agentDir);
+          hasCredential = true;
+        }
       }
     }
+
     if (!hasCredential) {
       const key = await params.prompter.text({
         message: "Enter OpenCode Zen API key",
         validate: validateApiKeyInput,
       });
       await setOpencodeZenApiKey(normalizeApiKeyInput(String(key)), params.agentDir);
+      hasCredential = true;
     }
-    nextConfig = applyAuthProfileConfig(nextConfig, {
-      profileId: "opencode:default",
-      provider: "opencode",
-      mode: "api_key",
-    });
+
+    if (hasCredential) {
+      nextConfig = applyAuthProfileConfig(nextConfig, {
+        profileId,
+        provider: "opencode",
+        mode: "api_key",
+      });
+    }
     {
       const applied = await applyDefaultModelChoice({
         config: nextConfig,

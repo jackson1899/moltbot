@@ -12,7 +12,7 @@ import { enablePluginInConfig } from "../plugins/enable.js";
 import { resolvePluginProviders } from "../plugins/providers.js";
 import type { ProviderAuthMethod, ProviderPlugin } from "../plugins/types.js";
 import type { ApplyAuthChoiceParams, ApplyAuthChoiceResult } from "./auth-choice.apply.js";
-import { applyAuthProfileConfig } from "./onboard-auth.js";
+import { applyAuthProfileConfig, ensureAuthProfileStore } from "./onboard-auth.js";
 import { openUrl } from "./onboard-helpers.js";
 import { createVpsAwareOAuthHandlers } from "./oauth-flow.js";
 import { isRemoteEnvironment } from "./oauth-env.js";
@@ -86,7 +86,9 @@ function applyDefaultModel(cfg: MoltbotConfig, model: string): MoltbotConfig {
         models,
         model: {
           ...(existingModel && typeof existingModel === "object" && "fallbacks" in existingModel
-            ? { fallbacks: (existingModel as { fallbacks?: string[] }).fallbacks }
+            ? {
+                fallbacks: (existingModel as { fallbacks?: string[] }).fallbacks,
+              }
             : undefined),
           primary: model,
         },
@@ -100,6 +102,7 @@ export async function applyAuthChoicePluginProvider(
   options: PluginProviderAuthChoiceOptions,
 ): Promise<ApplyAuthChoiceResult | null> {
   if (params.authChoice !== options.authChoice) return null;
+  let agentModelOverride: string | undefined;
 
   const enableResult = enablePluginInConfig(params.config, options.pluginId);
   let nextConfig = enableResult.config;
@@ -119,7 +122,10 @@ export async function applyAuthChoicePluginProvider(
   const workspaceDir =
     resolveAgentWorkspaceDir(nextConfig, agentId) ?? resolveDefaultAgentWorkspaceDir();
 
-  const providers = resolvePluginProviders({ config: nextConfig, workspaceDir });
+  const providers = resolvePluginProviders({
+    config: nextConfig,
+    workspaceDir,
+  });
   const provider = resolveProviderMatch(providers, options.providerId);
   if (!provider) {
     await params.prompter.note(
@@ -133,6 +139,42 @@ export async function applyAuthChoicePluginProvider(
   if (!method) {
     await params.prompter.note(`${options.label} auth method missing.`, options.label);
     return { config: nextConfig };
+  }
+
+  const store = ensureAuthProfileStore(agentDir, {
+    allowKeychainPrompt: false,
+  });
+  const existingProfiles = Object.entries(store.profiles).filter(
+    ([, p]) => normalizeProviderId((p as any).provider) === normalizeProviderId(options.providerId),
+  );
+
+  if (existingProfiles.length > 0) {
+    const defaultProfile =
+      existingProfiles.find(([id]) => id === `${options.providerId}:default`) ??
+      existingProfiles[0];
+    const [profileId, profile] = defaultProfile as [string, any];
+
+    const useExisting = await params.prompter.confirm({
+      message: `Use existing ${options.label} authentication (${"email" in profile && profile.email ? profile.email : profileId})?`,
+      initialValue: true,
+    });
+
+    if (useExisting) {
+      nextConfig = applyAuthProfileConfig(nextConfig, {
+        profileId,
+        provider: profile.provider,
+        mode: (profile.type === "token" ? "token" : profile.type) as any,
+        ...("email" in profile && profile.email ? { email: profile.email as string } : {}),
+      });
+
+      if (params.setDefaultModel && provider.models?.models?.[0]?.id) {
+        nextConfig = applyDefaultModel(nextConfig, provider.models.models[0].id);
+      } else if (params.agentId && provider.models?.models?.[0]?.id) {
+        agentModelOverride = provider.models.models[0].id;
+      }
+
+      return { config: nextConfig, agentModelOverride };
+    }
   }
 
   const isRemote = isRemoteEnvironment();
@@ -172,7 +214,6 @@ export async function applyAuthChoicePluginProvider(
     });
   }
 
-  let agentModelOverride: string | undefined;
   if (result.defaultModel) {
     if (params.setDefaultModel) {
       nextConfig = applyDefaultModel(nextConfig, result.defaultModel);

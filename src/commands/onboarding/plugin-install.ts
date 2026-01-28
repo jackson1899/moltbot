@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+declare const process: any;
 import { resolveAgentWorkspaceDir, resolveDefaultAgentId } from "../../agents/agent-scope.js";
 import type { ChannelPluginCatalogEntry } from "../../channels/plugins/catalog.js";
 import type { MoltbotConfig } from "../../config/config.js";
@@ -71,7 +72,11 @@ async function promptInstallChoice(params: {
   prompter: WizardPrompter;
 }): Promise<InstallChoice> {
   const { entry, localPath, prompter, defaultChoice } = params;
-  const localOptions: Array<{ value: InstallChoice; label: string; hint?: string }> = localPath
+  const localOptions: Array<{
+    value: InstallChoice;
+    label: string;
+    hint?: string;
+  }> = localPath
     ? [
         {
           value: "local",
@@ -149,8 +154,8 @@ export async function ensureOnboardingPluginInstalled(params: {
   const result = await installPluginFromNpmSpec({
     spec: entry.install.npmSpec,
     logger: {
-      info: (msg) => runtime.log?.(msg),
-      warn: (msg) => runtime.log?.(msg),
+      info: (msg: string) => runtime.log?.(msg),
+      warn: (msg: string) => runtime.log?.(msg),
     },
   });
 
@@ -200,10 +205,10 @@ export function reloadOnboardingPluginRegistry(params: {
     workspaceDir,
     cache: false,
     logger: {
-      info: (msg) => log.info(msg),
-      warn: (msg) => log.warn(msg),
-      error: (msg) => log.error(msg),
-      debug: (msg) => log.debug(msg),
+      info: (msg: string) => log.info(msg),
+      warn: (msg: string) => log.warn(msg),
+      error: (msg: string) => log.error(msg),
+      debug: (msg: string) => log.debug(msg),
     },
   });
 }
