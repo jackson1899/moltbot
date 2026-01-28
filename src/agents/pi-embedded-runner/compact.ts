@@ -77,6 +77,12 @@ export type CompactEmbeddedPiSessionParams = {
   messageProvider?: string;
   agentAccountId?: string;
   authProfileId?: string;
+  /** Optional override for compaction keep-recent tokens (manual /compact). */
+  compactionKeepRecentTokensOverride?: number;
+  /** Override compaction mode for this run (used for fallback attempts). */
+  compactionModeOverride?: "default" | "safeguard" | "handoff";
+  /** Allow a fallback compaction pass (handoff -> safeguard). */
+  compactionAllowFallback?: boolean;
   /** Group id for channel-level tool policy resolution. */
   groupId?: string | null;
   /** Group channel label (e.g. #general) for channel-level tool policy resolution. */
@@ -365,18 +371,48 @@ export async function compactEmbeddedPiSessionDirect(
         allowSyntheticToolResults: transcriptPolicy.allowSyntheticToolResults,
       });
       trackSessionManagerAccess(params.sessionFile);
+      const compactionCfg =
+        params.compactionModeOverride && params.config
+          ? {
+              ...params.config,
+              agents: {
+                ...params.config.agents,
+                defaults: {
+                  ...params.config.agents?.defaults,
+                  compaction: {
+                    ...params.config.agents?.defaults?.compaction,
+                    mode: params.compactionModeOverride,
+                  },
+                },
+              },
+            }
+          : params.config;
       const settingsManager = SettingsManager.create(effectiveWorkspace, agentDir);
       ensurePiCompactionReserveTokens({
         settingsManager,
-        minReserveTokens: resolveCompactionReserveTokensFloor(params.config),
+        minReserveTokens: resolveCompactionReserveTokensFloor(compactionCfg),
       });
+      const isHandoffMode = compactionCfg?.agents?.defaults?.compaction?.mode === "handoff";
+      if (typeof params.compactionKeepRecentTokensOverride === "number") {
+        settingsManager.applyOverrides({
+          compaction: {
+            keepRecentTokens: Math.max(0, Math.floor(params.compactionKeepRecentTokensOverride)),
+          },
+        });
+      }
       const additionalExtensionPaths = buildEmbeddedExtensionPaths({
-        cfg: params.config,
+        cfg: compactionCfg,
         sessionManager,
         provider,
         modelId,
         model,
       });
+      if (isHandoffMode) {
+        log.debug("compaction extensions", {
+          count: additionalExtensionPaths.length,
+          extensions: additionalExtensionPaths,
+        });
+      }
 
       const { builtInTools, customTools } = splitSdkTools({
         tools,
@@ -424,7 +460,28 @@ export async function compactEmbeddedPiSessionDirect(
         if (limited.length > 0) {
           session.agent.replaceMessages(limited);
         }
-        const result = await session.compact(params.customInstructions);
+        const customInstructions = isHandoffMode
+          ? params.customInstructions?.trim()
+          : params.customInstructions;
+        let result;
+        try {
+          result = await session.compact(customInstructions || undefined);
+        } catch (err) {
+          const allowFallback = params.compactionAllowFallback !== false;
+          if (isHandoffMode && allowFallback) {
+            log.warn(
+              `handoff compaction failed; retrying with safeguard: ${
+                err instanceof Error ? err.message : String(err)
+              }`,
+            );
+            return compactEmbeddedPiSessionDirect({
+              ...params,
+              compactionModeOverride: "safeguard",
+              compactionAllowFallback: false,
+            });
+          }
+          throw err;
+        }
         // Estimate tokens after compaction by summing token estimates for remaining messages
         let tokensAfter: number | undefined;
         try {
