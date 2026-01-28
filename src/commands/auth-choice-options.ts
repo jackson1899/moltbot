@@ -18,6 +18,7 @@ export type AuthChoiceGroupId =
   | "zai"
   | "opencode-zen"
   | "minimax"
+  | "deepseek"
   | "synthetic"
   | "venice"
   | "qwen";
@@ -52,6 +53,12 @@ const AUTH_CHOICE_GROUP_DEFS: {
     label: "MiniMax",
     hint: "M2.1 (recommended)",
     choices: ["minimax-api", "minimax-api-lightning"],
+  },
+  {
+    value: "deepseek",
+    label: "DeepSeek",
+    hint: "V3.2 Chat + Reasoner",
+    choices: ["deepseek-api-key"],
   },
   {
     value: "qwen",
@@ -183,6 +190,7 @@ export function buildAuthChoiceOptions(params: {
     label: "MiniMax M2.1 Lightning",
     hint: "Faster, higher output cost",
   });
+  options.push({ value: "deepseek-api-key", label: "DeepSeek API key" });
   if (params.includeSkip) {
     options.push({ value: "skip", label: "Skip for now" });
   }
